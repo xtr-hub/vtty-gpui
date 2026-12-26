@@ -75,6 +75,10 @@ pub struct WindowsPlatform {
     suspend_resume_notification: RefCell<Option<HPOWERNOTIFY>>,
     power_saving_notification: RefCell<Option<HPOWERNOTIFY>>,
     disable_direct_composition: bool,
+    /// D3D11 device prepared during platform creation so its initialization
+    /// overlaps DirectWrite text-system startup.
+    #[cfg(feature = "d3d11")]
+    prepared_graphics: RefCell<Option<GraphicsSession>>,
     has_package_identity: bool,
     app_identity: RefCell<Option<(String, String)>>,
     system_notifications: RefCell<SystemNotificationState>,
@@ -239,12 +243,47 @@ impl WindowsPlatform {
 
     fn create(headless: bool) -> Result<Self> {
         let power_subscription = power::Registration::subscribe();
+        let disable_direct_composition = std::env::var("GPUI_DISABLE_DIRECT_COMPOSITION")
+            .is_ok_and(|value| value == "true" || value == "1");
         keep_winrt_factories_loaded()?;
         unsafe {
             OleInitialize(None).context("unable to initialize Windows OLE")?;
         }
-        let text_system: Arc<dyn PlatformTextSystem> =
-            Arc::new(DirectWriteTextSystem::new().context("Error creating DirectWriteTextSystem")?);
+        // DirectWrite font discovery and D3D11 device creation are independent
+        // startup costs. Initialize the text system on a worker while the main
+        // thread creates the graphics device so both complete together.
+        let text_thread = if headless || cfg!(test) {
+            None
+        } else {
+            match std::thread::Builder::new()
+                .name("gpui-text-init".to_owned())
+                .spawn(|| -> Result<Arc<dyn PlatformTextSystem>> {
+                    Ok(Arc::new(
+                        DirectWriteTextSystem::new()
+                            .context("Error creating DirectWriteTextSystem")?,
+                    ))
+                }) {
+                Ok(handle) => Some(handle),
+                Err(error) => {
+                    log::warn!("failed to spawn text initialization thread: {error}");
+                    None
+                }
+            }
+        };
+        #[cfg(feature = "d3d11")]
+        let prepared_graphics = if headless || cfg!(test) {
+            None
+        } else {
+            GraphicsSession::new(disable_direct_composition).log_err()
+        };
+        let text_system: Arc<dyn PlatformTextSystem> = match text_thread {
+            Some(handle) => handle
+                .join()
+                .map_err(|_| anyhow!("text initialization thread panicked"))??,
+            None => Arc::new(
+                DirectWriteTextSystem::new().context("Error creating DirectWriteTextSystem")?,
+            ),
+        };
 
         let validation_number = if usize::BITS == 64 {
             rand::random::<u64>() as usize
@@ -283,8 +322,6 @@ impl WindowsPlatform {
         let handle = result?;
         inner.monitor_power_mode(power_subscription);
 
-        let disable_direct_composition = std::env::var("GPUI_DISABLE_DIRECT_COMPOSITION")
-            .is_ok_and(|value| value == "true" || value == "1");
         let foreground_executor = inner.foreground.executor().clone();
         let system_notifications =
             SystemNotificationState::new(foreground_executor.background_executor());
@@ -314,6 +351,8 @@ impl WindowsPlatform {
             suspend_resume_notification: RefCell::new(None),
             power_saving_notification: RefCell::new(None),
             disable_direct_composition,
+            #[cfg(feature = "d3d11")]
+            prepared_graphics: RefCell::new(prepared_graphics),
             has_package_identity: has_package_identity(),
             app_identity: RefCell::new(None),
             system_notifications: RefCell::new(system_notifications),
@@ -393,6 +432,12 @@ impl WindowsPlatform {
     }
 
     fn attach_gpu(&self) -> Result<()> {
+        #[cfg(feature = "d3d11")]
+        let graphics = match self.prepared_graphics.borrow_mut().take() {
+            Some(graphics) => graphics,
+            None => GraphicsSession::new(self.disable_direct_composition)?,
+        };
+        #[cfg(not(feature = "d3d11"))]
         let graphics = GraphicsSession::new(self.disable_direct_composition)?;
         let platform_window: SafeHwnd = self.handle.into();
         let validation_number = WPARAM(self.inner.validation_number);
