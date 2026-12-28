@@ -29,7 +29,13 @@ pub(super) fn dispatch_keystroke(
     .expect("failed to dispatch keystroke to test window");
     // The press may have closed the window, leaving nothing to receive the release.
     cx.update_window(window, |_, window, cx| {
-        window.dispatch_event(PlatformInput::KeyUp(KeyUpEvent { keystroke }), cx)
+        window.dispatch_event(
+            PlatformInput::KeyUp(KeyUpEvent {
+                keystroke,
+                native_keycode: None,
+            }),
+            cx,
+        )
     })
     .ok();
 }

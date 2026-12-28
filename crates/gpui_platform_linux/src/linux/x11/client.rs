@@ -1196,7 +1196,7 @@ impl X11Client {
                 state.pre_key_char_down.take();
                 let key_event_state = xkb_state_for_key_event(&state.xkb, event.state);
 
-                let keystroke = {
+                let (keystroke, native_keycode) = {
                     let code = event.detail.into();
                     let mut keystroke = keystroke_from_xkb(&key_event_state, modifiers, code);
                     let keysym = key_event_state.key_get_one_sym(code);
@@ -1242,13 +1242,14 @@ impl X11Client {
                         }
                         state.compose_state = Some(compose_state);
                     }
-                    keystroke
+                    (keystroke, code.raw())
                 };
                 drop(state);
                 window.handle_input(PlatformInput::KeyDown(gpui::KeyDownEvent {
                     keystroke,
                     is_held: false,
                     prefer_character_input: false,
+                    native_keycode: Some(native_keycode),
                 }));
             }
             Event::KeyRelease(event) => {
@@ -1259,7 +1260,7 @@ impl X11Client {
                 state.modifiers = modifiers;
                 let key_event_state = xkb_state_for_key_event(&state.xkb, event.state);
 
-                let keystroke = {
+                let (keystroke, native_keycode) = {
                     let code = event.detail.into();
                     let keystroke = keystroke_from_xkb(&key_event_state, modifiers, code);
                     let keysym = key_event_state.key_get_one_sym(code);
@@ -1268,10 +1269,13 @@ impl X11Client {
                         return Some(());
                     }
 
-                    keystroke
+                    (keystroke, code.raw())
                 };
                 drop(state);
-                window.handle_input(PlatformInput::KeyUp(gpui::KeyUpEvent { keystroke }));
+                window.handle_input(PlatformInput::KeyUp(gpui::KeyUpEvent {
+                    keystroke,
+                    native_keycode: Some(native_keycode),
+                }));
             }
             Event::XinputButtonPress(event) => {
                 let window = self.get_window(event.event)?;

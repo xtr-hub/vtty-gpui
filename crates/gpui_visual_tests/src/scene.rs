@@ -362,8 +362,12 @@ impl FrameContext<'_> {
             keystroke: keystroke.clone(),
             is_held: false,
             prefer_character_input: false,
+            native_keycode: None,
         }))?;
-        self.dispatch(PlatformInput::KeyUp(gpui::KeyUpEvent { keystroke }))
+        self.dispatch(PlatformInput::KeyUp(gpui::KeyUpEvent {
+            keystroke,
+            native_keycode: None,
+        }))
     }
 
     /// Advances the clock that animations read.

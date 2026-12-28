@@ -19,6 +19,13 @@ pub trait MouseEvent: InputEvent {}
 /// A gesture event from the platform.
 pub trait GestureEvent: InputEvent {}
 
+/// A platform-native physical key code.
+///
+/// - macOS: `NSEvent.keyCode`
+/// - Windows: scan code in the low byte, with `0xe000` set for extended keys
+/// - Linux: X11/XKB keycode (evdev key code plus 8)
+pub type NativeKeycode = u32;
+
 /// The key down event equivalent for the platform.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KeyDownEvent {
@@ -31,6 +38,10 @@ pub struct KeyDownEvent {
     /// Whether to prefer character input over keybindings for this keystroke.
     /// In some cases, like AltGr on Windows, modifiers are significant for character input.
     pub prefer_character_input: bool,
+
+    /// Platform-native physical key code, when the event came from a
+    /// physical key. Synthesized and replayed events leave this `None`.
+    pub native_keycode: Option<NativeKeycode>,
 }
 
 impl Sealed for KeyDownEvent {}
@@ -42,10 +53,14 @@ impl InputEvent for KeyDownEvent {
 impl KeyEvent for KeyDownEvent {}
 
 /// The key up event equivalent for the platform.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KeyUpEvent {
     /// The keystroke that was released.
     pub keystroke: Keystroke,
+
+    /// Platform-native physical key code, when the event came from a
+    /// physical key. Synthesized and replayed events leave this `None`.
+    pub native_keycode: Option<NativeKeycode>,
 }
 
 impl Sealed for KeyUpEvent {}

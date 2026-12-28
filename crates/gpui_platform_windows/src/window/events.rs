@@ -406,7 +406,10 @@ impl WindowsWindowInner {
         let suppress_system_menu = matches!(virtual_key, VK_MENU | VK_LMENU | VK_RMENU | VK_F10);
 
         let Some(input) = handle_key_event(wparam, lparam, &self.state, |keystroke, _| {
-            PlatformInput::KeyUp(KeyUpEvent { keystroke })
+            PlatformInput::KeyUp(KeyUpEvent {
+                keystroke,
+                native_keycode: Some(native_keycode(lparam)),
+            })
         }) else {
             return suppress_system_menu.then_some(0);
         };
@@ -433,6 +436,7 @@ impl WindowsWindowInner {
                     keystroke,
                     is_held: lparam.0 & (0x1 << 30) > 0,
                     prefer_character_input,
+                    native_keycode: Some(native_keycode(lparam)),
                 })
             },
         ) else {
@@ -452,7 +456,10 @@ impl WindowsWindowInner {
 
     fn handle_keyup_msg(&self, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
         let Some(input) = handle_key_event(wparam, lparam, &self.state, |keystroke, _| {
-            PlatformInput::KeyUp(KeyUpEvent { keystroke })
+            PlatformInput::KeyUp(KeyUpEvent {
+                keystroke,
+                native_keycode: Some(native_keycode(lparam)),
+            })
         }) else {
             return Some(1);
         };
@@ -1806,6 +1813,15 @@ impl Drop for ImeContext {
         unsafe {
             ImmReleaseContext(self.hwnd, self.himc).ok().log_err();
         }
+    }
+}
+
+fn native_keycode(lparam: LPARAM) -> NativeKeycode {
+    let scan_code = ((lparam.0 >> 16) & 0xff) as u32;
+    if (lparam.0 >> 24) & 1 != 0 {
+        scan_code | 0xe000
+    } else {
+        scan_code
     }
 }
 

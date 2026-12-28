@@ -704,7 +704,7 @@ struct MacWindowState {
     pre_fullscreen_traffic_light_frames: Option<TrafficLightFrames>,
     transparent_titlebar: bool,
     previous_modifiers_changed_event: Option<PlatformInput>,
-    keystroke_for_do_command: Option<Keystroke>,
+    keystroke_for_do_command: Option<KeyDownEvent>,
     do_command_handled: Option<bool>,
     external_files_dragged: bool,
     // Whether the next left-mouse click is also the focusing click.
@@ -3108,14 +3108,13 @@ fn should_send_key_to_ime_first(
     is_composing: bool,
     prefers_ime: impl FnOnce(Option<&Keystroke>) -> bool,
 ) -> bool {
+    let modifiers = keystroke.modifiers;
+    // Shortcuts stay with the application even while composition is active.
+    if modifiers.control || modifiers.function || modifiers.platform {
+        return false;
+    }
     if is_composing {
         return true;
-    }
-
-    let modifiers = keystroke.modifiers;
-    if modifiers.control || modifiers.function || modifiers.platform {
-        // The IME can consume shortcuts like Cmd+` on dead-key layouts.
-        return false;
     }
 
     match keystroke.key_char.as_deref() {
@@ -3186,7 +3185,7 @@ extern "C" fn handle_key_event(
                 // If the IME calls doCommandBySelector:, that callback does the key dispatch.
                 {
                     let mut lock = window_state.as_ref().lock();
-                    lock.keystroke_for_do_command = Some(key_down_event.keystroke.clone());
+                    lock.keystroke_for_do_command = Some(key_down_event.clone());
                     lock.do_command_handled.take();
                     drop(lock);
                 }
@@ -4127,16 +4126,14 @@ extern "C" fn attributed_substring_for_proposed_range(
 extern "C" fn do_command_by_selector(this: &AnyObject, _: Sel, _: Sel) {
     let state = unsafe { get_window_state(this) };
     let mut lock = state.as_ref().lock();
-    let keystroke = lock.keystroke_for_do_command.take();
+    let event = lock.keystroke_for_do_command.take();
     let mut event_callback = lock.event_callback.take();
     drop(lock);
 
-    if let Some((keystroke, callback)) = keystroke.zip(event_callback.as_mut()) {
-        let handled = (callback)(PlatformInput::KeyDown(KeyDownEvent {
-            keystroke,
-            is_held: false,
-            prefer_character_input: false,
-        }));
+    if let Some((mut event, callback)) = event.zip(event_callback.as_mut()) {
+        event.is_held = false;
+        event.prefer_character_input = false;
+        let handled = (callback)(PlatformInput::KeyDown(event));
         state.as_ref().lock().do_command_handled = Some(!handled.propagate);
     }
 
@@ -4650,7 +4647,12 @@ mod tests {
             ("l", Some("l"), false, Some(true), true),
             ("l", Some("l"), false, Some(false), false),
             ("left", None, false, None, true),
+            ("left", None, true, None, true),
             ("cmd-l", None, false, None, false),
+            // Command and Control shortcuts stay with the application while
+            // an input method is composing.
+            ("cmd-l", None, true, None, false),
+            ("ctrl-c", None, true, None, false),
         ] {
             let mut keystroke = Keystroke::parse(key).expect("valid key");
             keystroke.key_char = character.map(str::to_owned);

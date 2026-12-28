@@ -11,8 +11,8 @@ pub(crate) mod ime;
 
 #[derive(Debug, PartialEq)]
 enum Event {
-    KeyDown(String, bool),
-    KeyUp(String),
+    KeyDown(String, bool, Option<u32>),
+    KeyUp(String, Option<u32>),
     MouseDown(Point<Pixels>),
     MouseUp(Point<Pixels>),
     Wheel(Point<Pixels>, ScrollSource, Point<f32>),
@@ -37,15 +37,18 @@ impl Render for Probe {
                 let _ = this.events.unbounded_send(event);
             }))
             .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
-                let _ = this
-                    .events
-                    .unbounded_send(Event::KeyDown(event.keystroke.key.clone(), event.is_held));
+                let _ = this.events.unbounded_send(Event::KeyDown(
+                    event.keystroke.key.clone(),
+                    event.is_held,
+                    event.native_keycode,
+                ));
                 cx.stop_propagation();
             }))
             .on_key_up(cx.listener(|this, event: &gpui::KeyUpEvent, _, _| {
-                let _ = this
-                    .events
-                    .unbounded_send(Event::KeyUp(event.keystroke.key.clone()));
+                let _ = this.events.unbounded_send(Event::KeyUp(
+                    event.keystroke.key.clone(),
+                    event.native_keycode,
+                ));
             }))
             .on_mouse_down(
                 MouseButton::Left,
@@ -90,9 +93,12 @@ async fn native_key_press_reaches_the_focused_view(cx: &mut AsyncApp) {
     driver::press_f8(handle, cx).await;
     assert_eq!(
         events.next().await,
-        Some(Event::KeyDown("f8".into(), false))
+        Some(Event::KeyDown("f8".into(), false, Some(100)))
     );
-    assert_eq!(events.next().await, Some(Event::KeyUp("f8".into())));
+    assert_eq!(
+        events.next().await,
+        Some(Event::KeyUp("f8".into(), Some(100)))
+    );
 }
 
 #[test]
