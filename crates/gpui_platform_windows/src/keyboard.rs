@@ -258,7 +258,7 @@ pub(crate) fn parse_normal_key(
     let native_key = NativeKey {
         keycode: native_keycode(lparam),
         modifiers: current_native_modifiers(),
-        unshifted_codepoint: unshifted_codepoint(vkey, scan_code),
+        unshifted_codepoint: unshifted_codepoint(vkey, scan_code & 0xFF),
     };
 
     Some((
@@ -354,17 +354,12 @@ fn is_virtual_key_pressed(vkey: VIRTUAL_KEY) -> bool {
 }
 
 #[inline]
-fn is_native_virtual_key_pressed(vkey: VIRTUAL_KEY) -> bool {
-    unsafe { GetKeyState(vkey.0 as i32) < 0 }
-}
-
-#[inline]
 pub(crate) fn current_modifiers() -> Modifiers {
     Modifiers {
-        control: is_native_virtual_key_pressed(VK_CONTROL),
-        alt: is_native_virtual_key_pressed(VK_MENU),
-        shift: is_native_virtual_key_pressed(VK_SHIFT),
-        platform: is_native_virtual_key_pressed(VK_LWIN) || is_native_virtual_key_pressed(VK_RWIN),
+        control: is_virtual_key_pressed(VK_CONTROL),
+        alt: is_virtual_key_pressed(VK_MENU),
+        shift: is_virtual_key_pressed(VK_SHIFT),
+        platform: is_virtual_key_pressed(VK_LWIN) || is_virtual_key_pressed(VK_RWIN),
         function: false,
     }
 }
@@ -372,17 +367,17 @@ pub(crate) fn current_modifiers() -> Modifiers {
 #[inline]
 pub(crate) fn current_native_modifiers() -> NativeModifiers {
     NativeModifiers {
-        shift: is_native_virtual_key_pressed(VK_SHIFT),
-        control: is_native_virtual_key_pressed(VK_CONTROL),
-        alt: is_native_virtual_key_pressed(VK_MENU),
-        platform: is_native_virtual_key_pressed(VK_LWIN) || is_native_virtual_key_pressed(VK_RWIN),
+        shift: is_virtual_key_pressed(VK_SHIFT),
+        control: is_virtual_key_pressed(VK_CONTROL),
+        alt: is_virtual_key_pressed(VK_MENU),
+        platform: is_virtual_key_pressed(VK_LWIN) || is_virtual_key_pressed(VK_RWIN),
         function: false,
         caps_lock: current_capslock().on,
-        num_lock: is_native_virtual_key_pressed(VK_NUMLOCK),
-        shift_right: is_native_virtual_key_pressed(VK_RSHIFT),
-        control_right: is_native_virtual_key_pressed(VK_RCONTROL),
-        alt_right: is_native_virtual_key_pressed(VK_RMENU),
-        platform_right: is_native_virtual_key_pressed(VK_RWIN),
+        num_lock: is_virtual_key_pressed(VK_NUMLOCK),
+        shift_right: is_virtual_key_pressed(VK_RSHIFT),
+        control_right: is_virtual_key_pressed(VK_RCONTROL),
+        alt_right: is_virtual_key_pressed(VK_RMENU),
+        platform_right: is_virtual_key_pressed(VK_RWIN),
     }
 }
 
