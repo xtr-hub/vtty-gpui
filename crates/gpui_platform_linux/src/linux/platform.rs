@@ -1641,6 +1641,46 @@ pub(super) fn capslock_from_xkb(keymap_state: &State) -> gpui::Capslock {
     gpui::Capslock { on }
 }
 
+/// Raw modifier state for a key event, preserving Caps Lock and Num Lock.
+/// Side-specific modifiers are not exposed by the XKB state we track.
+#[cfg(any(feature = "wayland", feature = "x11"))]
+pub(super) fn native_modifiers_from_xkb(keymap_state: &State) -> gpui::NativeModifiers {
+    let modifiers = modifiers_from_xkb(keymap_state);
+    gpui::NativeModifiers {
+        shift: modifiers.shift,
+        control: modifiers.control,
+        alt: modifiers.alt,
+        platform: modifiers.platform,
+        function: false,
+        caps_lock: keymap_state.mod_name_is_active(xkb::MOD_NAME_CAPS, xkb::STATE_MODS_EFFECTIVE),
+        num_lock: keymap_state.mod_name_is_active(xkb::MOD_NAME_NUM, xkb::STATE_MODS_EFFECTIVE),
+        shift_right: false,
+        control_right: false,
+        alt_right: false,
+        platform_right: false,
+    }
+}
+
+/// Layout character produced by `keycode` with no modifiers active.
+#[cfg(any(feature = "wayland", feature = "x11"))]
+pub(super) fn unshifted_codepoint_from_xkb(keymap_state: &State, keycode: Keycode) -> Option<char> {
+    let layout = keymap_state.key_get_layout(keycode);
+    let keymap = keymap_state.get_keymap();
+    let symbol = *keymap.key_get_syms_by_level(keycode, layout, 0).first()?;
+    let codepoint = xkb::keysym_to_utf32(symbol);
+    char::from_u32(codepoint).filter(|ch| !ch.is_control())
+}
+
+/// Native physical key details for a key event.
+#[cfg(any(feature = "wayland", feature = "x11"))]
+pub(super) fn native_key_from_xkb(keymap_state: &State, keycode: Keycode) -> gpui::NativeKey {
+    gpui::NativeKey {
+        keycode: keycode.raw(),
+        modifiers: native_modifiers_from_xkb(keymap_state),
+        unshifted_codepoint: unshifted_codepoint_from_xkb(keymap_state, keycode),
+    }
+}
+
 /// Resolve a Linux `dev_t` to PCI vendor/device IDs via sysfs, returning a
 /// [`CompositorGpuHint`] that the GPU adapter selection code can use to
 /// prioritize the compositor's rendering device.

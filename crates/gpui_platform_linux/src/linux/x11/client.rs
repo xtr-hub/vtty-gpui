@@ -53,7 +53,8 @@ use super::{
 use crate::linux::{
     DEFAULT_CURSOR_ICON_NAME, capslock_from_xkb, cursor_style_to_icon_names, get_xkb_compose_state,
     is_within_click_distance, keystroke_from_xkb, keystroke_underlying_dead_key,
-    log_cursor_icon_warning, modifiers_from_xkb, new_xkb_context, open_uri_internal,
+    log_cursor_icon_warning, modifiers_from_xkb, native_key_from_xkb, new_xkb_context,
+    open_uri_internal,
     platform::{DOUBLE_CLICK_INTERVAL, SCROLL_LINES},
     reveal_path_internal,
     xdg_desktop_portal::{Event as XDPEvent, XDPEventSource},
@@ -1196,7 +1197,7 @@ impl X11Client {
                 state.pre_key_char_down.take();
                 let key_event_state = xkb_state_for_key_event(&state.xkb, event.state);
 
-                let (keystroke, native_keycode) = {
+                let (keystroke, native_key) = {
                     let code = event.detail.into();
                     let mut keystroke = keystroke_from_xkb(&key_event_state, modifiers, code);
                     let keysym = key_event_state.key_get_one_sym(code);
@@ -1242,14 +1243,14 @@ impl X11Client {
                         }
                         state.compose_state = Some(compose_state);
                     }
-                    (keystroke, code.raw())
+                    (keystroke, native_key_from_xkb(&key_event_state, code))
                 };
                 drop(state);
                 window.handle_input(PlatformInput::KeyDown(gpui::KeyDownEvent {
                     keystroke,
                     is_held: false,
                     prefer_character_input: false,
-                    native_keycode: Some(native_keycode),
+                    native_key: Some(native_key),
                 }));
             }
             Event::KeyRelease(event) => {
@@ -1260,7 +1261,7 @@ impl X11Client {
                 state.modifiers = modifiers;
                 let key_event_state = xkb_state_for_key_event(&state.xkb, event.state);
 
-                let (keystroke, native_keycode) = {
+                let (keystroke, native_key) = {
                     let code = event.detail.into();
                     let keystroke = keystroke_from_xkb(&key_event_state, modifiers, code);
                     let keysym = key_event_state.key_get_one_sym(code);
@@ -1269,12 +1270,12 @@ impl X11Client {
                         return Some(());
                     }
 
-                    (keystroke, code.raw())
+                    (keystroke, native_key_from_xkb(&key_event_state, code))
                 };
                 drop(state);
                 window.handle_input(PlatformInput::KeyUp(gpui::KeyUpEvent {
                     keystroke,
-                    native_keycode: Some(native_keycode),
+                    native_key: Some(native_key),
                 }));
             }
             Event::XinputButtonPress(event) => {

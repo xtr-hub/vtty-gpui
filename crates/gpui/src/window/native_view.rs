@@ -456,7 +456,7 @@ mod tests {
             keystroke: Keystroke::parse(keystroke).unwrap(),
             is_held: false,
             prefer_character_input: false,
-            native_keycode: None,
+            native_key: None,
         };
         let actions = |cx: &mut TestAppContext| {
             window

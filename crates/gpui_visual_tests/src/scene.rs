@@ -362,11 +362,11 @@ impl FrameContext<'_> {
             keystroke: keystroke.clone(),
             is_held: false,
             prefer_character_input: false,
-            native_keycode: None,
+            native_key: None,
         }))?;
         self.dispatch(PlatformInput::KeyUp(gpui::KeyUpEvent {
             keystroke,
-            native_keycode: None,
+            native_key: None,
         }))
     }
 

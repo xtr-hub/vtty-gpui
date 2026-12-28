@@ -6445,7 +6445,7 @@ impl Window {
                 keystroke: keystroke.clone(),
                 is_held: false,
                 prefer_character_input: false,
-                native_keycode: None,
+                native_key: None,
             }),
             cx,
         );
@@ -7438,7 +7438,7 @@ impl Window {
                 keystroke: replay.keystroke.clone(),
                 is_held: false,
                 prefer_character_input: true,
-                native_keycode: None,
+                native_key: None,
             };
 
             cx.propagate();
@@ -10845,7 +10845,7 @@ mod tests {
                     keystroke: Keystroke::parse("down").expect("valid keystroke"),
                     is_held: false,
                     prefer_character_input: false,
-                    native_keycode: None,
+                    native_key: None,
                 }),
                 cx,
             );
@@ -11064,7 +11064,7 @@ mod tests {
                     keystroke: Keystroke::parse("down").expect("valid keystroke"),
                     is_held: false,
                     prefer_character_input: false,
-                    native_keycode: None,
+                    native_key: None,
                 }),
                 cx,
             );

@@ -1,8 +1,8 @@
 use gpui::{
     Capslock, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, ModifiersChangedEvent, MouseButton,
-    MouseDownEvent, MouseExitEvent, MouseMoveEvent, MousePressureEvent, MouseUpEvent,
-    NavigationDirection, PinchEvent, Pixels, PlatformInput, PressureStage, ScrollDelta,
-    ScrollEvent, ScrollSource, TouchPhase, point, px,
+    MouseDownEvent, MouseExitEvent, MouseMoveEvent, MousePressureEvent, MouseUpEvent, NativeKey,
+    NativeModifiers, NavigationDirection, PinchEvent, Pixels, PlatformInput, PressureStage,
+    ScrollDelta, ScrollEvent, ScrollSource, TouchPhase, point, px,
 };
 
 use crate::{
@@ -117,6 +117,47 @@ fn read_modifiers(native_event: &NSEvent) -> Modifiers {
     }
 }
 
+// Device-dependent modifier bits reported by `NSEvent.modifierFlags` for the
+// right-hand modifier keys. See IOKit's `IOLLEvent.h`.
+const NX_DEVICERSHIFTKEYMASK: usize = 0x0000_0004;
+const NX_DEVICERCMDKEYMASK: usize = 0x0000_0010;
+const NX_DEVICERALTKEYMASK: usize = 0x0000_0040;
+const NX_DEVICERCTLKEYMASK: usize = 0x0000_2000;
+
+fn read_native_modifiers(native_event: &NSEvent) -> NativeModifiers {
+    let flags = native_event.modifierFlags();
+    let raw = flags.0 as usize;
+    NativeModifiers {
+        shift: flags.contains(NSEventModifierFlags::Shift),
+        control: flags.contains(NSEventModifierFlags::Control),
+        alt: flags.contains(NSEventModifierFlags::Option),
+        platform: flags.contains(NSEventModifierFlags::Command),
+        function: flags.contains(NSEventModifierFlags::Function),
+        caps_lock: flags.contains(NSEventModifierFlags::CapsLock),
+        num_lock: false,
+        shift_right: raw & NX_DEVICERSHIFTKEYMASK != 0,
+        control_right: raw & NX_DEVICERCTLKEYMASK != 0,
+        alt_right: raw & NX_DEVICERALTKEYMASK != 0,
+        platform_right: raw & NX_DEVICERCMDKEYMASK != 0,
+    }
+}
+
+fn unshifted_codepoint(native_event: &NSEvent) -> Option<char> {
+    let characters = chars_for_modified_key(native_event.keyCode(), NO_MOD);
+    let mut chars = characters.chars();
+    let ch = chars.next()?;
+    (chars.next().is_none() && !ch.is_control() && !matches!(ch, '\u{F700}'..='\u{F8FF}'))
+        .then_some(ch)
+}
+
+pub(super) fn native_key(native_event: &NSEvent) -> NativeKey {
+    NativeKey {
+        keycode: native_event.keyCode().into(),
+        modifiers: read_native_modifiers(native_event),
+        unshifted_codepoint: unshifted_codepoint(native_event),
+    }
+}
+
 pub(crate) unsafe fn platform_input_from_native(
     native_event: *mut AnyObject,
     window_height: Option<Pixels>,
@@ -149,11 +190,11 @@ pub(crate) unsafe fn platform_input_from_native(
                 keystroke: parse_keystroke(native_event),
                 is_held: native_event.isARepeat(),
                 prefer_character_input: false,
-                native_keycode: Some(native_event.keyCode().into()),
+                native_key: Some(native_key(native_event)),
             })),
             NSEventType::KeyUp => Some(PlatformInput::KeyUp(KeyUpEvent {
                 keystroke: parse_keystroke(native_event),
-                native_keycode: Some(native_event.keyCode().into()),
+                native_key: Some(native_key(native_event)),
             })),
             NSEventType::LeftMouseDown
             | NSEventType::RightMouseDown

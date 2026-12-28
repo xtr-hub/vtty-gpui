@@ -1140,7 +1140,7 @@ mod tests {
                     },
                     is_held: false,
                     prefer_character_input,
-                    native_keycode: None,
+                    native_key: None,
                 }),
                 cx,
             )
@@ -2613,7 +2613,7 @@ mod tests {
                         keystroke,
                         is_held: false,
                         prefer_character_input: false,
-                        native_keycode: None,
+                        native_key: None,
                     }))
                 );
             }

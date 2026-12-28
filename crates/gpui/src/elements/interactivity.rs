@@ -5713,7 +5713,7 @@ mod tests {
                     keystroke,
                     is_held: false,
                     prefer_character_input: false,
-                    native_keycode: None,
+                    native_key: None,
                 }
                 .to_platform_input(),
                 cx,
@@ -5729,7 +5729,7 @@ mod tests {
             window.dispatch_event(
                 KeyUpEvent {
                     keystroke,
-                    native_keycode: None,
+                    native_key: None,
                 }
                 .to_platform_input(),
                 cx,
@@ -5764,7 +5764,7 @@ mod tests {
                         keystroke: Keystroke::parse("a").expect("valid keystroke"),
                         is_held,
                         prefer_character_input: false,
-                        native_keycode: None,
+                        native_key: None,
                     }
                     .to_platform_input(),
                     cx,

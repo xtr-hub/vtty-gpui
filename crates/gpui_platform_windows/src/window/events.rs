@@ -405,12 +405,14 @@ impl WindowsWindowInner {
         let virtual_key = VIRTUAL_KEY(wparam.loword());
         let suppress_system_menu = matches!(virtual_key, VK_MENU | VK_LMENU | VK_RMENU | VK_F10);
 
-        let Some(input) = handle_key_event(wparam, lparam, &self.state, |keystroke, _| {
-            PlatformInput::KeyUp(KeyUpEvent {
-                keystroke,
-                native_keycode: Some(native_keycode(lparam)),
+        let Some(input) =
+            handle_key_event(wparam, lparam, &self.state, |keystroke, _, native_key| {
+                PlatformInput::KeyUp(KeyUpEvent {
+                    keystroke,
+                    native_key: Some(native_key),
+                })
             })
-        }) else {
+        else {
             return suppress_system_menu.then_some(0);
         };
         let Some(mut func) = self.state.callbacks.input.take() else {
@@ -431,12 +433,12 @@ impl WindowsWindowInner {
             wparam,
             lparam,
             &self.state,
-            |keystroke, prefer_character_input| {
+            |keystroke, prefer_character_input, native_key| {
                 PlatformInput::KeyDown(KeyDownEvent {
                     keystroke,
                     is_held: lparam.0 & (0x1 << 30) > 0,
                     prefer_character_input,
-                    native_keycode: Some(native_keycode(lparam)),
+                    native_key: Some(native_key),
                 })
             },
         ) else {
@@ -455,12 +457,14 @@ impl WindowsWindowInner {
     }
 
     fn handle_keyup_msg(&self, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
-        let Some(input) = handle_key_event(wparam, lparam, &self.state, |keystroke, _| {
-            PlatformInput::KeyUp(KeyUpEvent {
-                keystroke,
-                native_keycode: Some(native_keycode(lparam)),
+        let Some(input) =
+            handle_key_event(wparam, lparam, &self.state, |keystroke, _, native_key| {
+                PlatformInput::KeyUp(KeyUpEvent {
+                    keystroke,
+                    native_key: Some(native_key),
+                })
             })
-        }) else {
+        else {
             return Some(1);
         };
 
@@ -1816,15 +1820,6 @@ impl Drop for ImeContext {
     }
 }
 
-fn native_keycode(lparam: LPARAM) -> NativeKeycode {
-    let scan_code = ((lparam.0 >> 16) & 0xff) as u32;
-    if (lparam.0 >> 24) & 1 != 0 {
-        scan_code | 0xe000
-    } else {
-        scan_code
-    }
-}
-
 fn handle_key_event<F>(
     wparam: WPARAM,
     lparam: LPARAM,
@@ -1832,7 +1827,7 @@ fn handle_key_event<F>(
     f: F,
 ) -> Option<PlatformInput>
 where
-    F: FnOnce(Keystroke, bool) -> PlatformInput,
+    F: FnOnce(Keystroke, bool, NativeKey) -> PlatformInput,
 {
     let virtual_key = VIRTUAL_KEY(wparam.loword());
     let modifiers = current_modifiers();
@@ -1869,8 +1864,9 @@ where
             }))
         }
         vkey => {
-            let keystroke = parse_normal_key(vkey, lparam, modifiers)?;
-            Some(f(keystroke.0, keystroke.1))
+            let (keystroke, prefer_character_input, native_key) =
+                parse_normal_key(vkey, lparam, modifiers)?;
+            Some(f(keystroke, prefer_character_input, native_key))
         }
     }
 }

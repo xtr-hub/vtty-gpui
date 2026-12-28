@@ -541,11 +541,11 @@ impl WebWindowInner {
             keystroke: keystroke.clone(),
             is_held: false,
             prefer_character_input: false,
-            native_keycode: None,
+            native_key: None,
         }));
         self.dispatch_input(PlatformInput::KeyUp(KeyUpEvent {
             keystroke,
-            native_keycode: None,
+            native_key: None,
         }));
     }
 
@@ -738,7 +738,7 @@ impl WebWindowInner {
                 keystroke,
                 is_held,
                 prefer_character_input: false,
-                native_keycode: None,
+                native_key: None,
             }));
 
             if let Some(result) = result {
@@ -801,7 +801,7 @@ impl WebWindowInner {
 
             let result = this.dispatch_input(PlatformInput::KeyUp(KeyUpEvent {
                 keystroke,
-                native_keycode: None,
+                native_key: None,
             }));
             if let Some(result) = result {
                 if !result.propagate {

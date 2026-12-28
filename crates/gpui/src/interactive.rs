@@ -26,6 +26,49 @@ pub trait GestureEvent: InputEvent {}
 /// - Linux: X11/XKB keycode (evdev key code plus 8)
 pub type NativeKeycode = u32;
 
+/// Platform-native modifier state at the time of a key event.
+///
+/// Unlike [`Modifiers`], these flags are not normalized for keybindings:
+/// Shift remains set for shifted punctuation, and Caps Lock, Num Lock, and
+/// modifier sides are preserved when the platform reports them.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct NativeModifiers {
+    /// Shift is held.
+    pub shift: bool,
+    /// Control is held.
+    pub control: bool,
+    /// Alt or Option is held.
+    pub alt: bool,
+    /// Command, Super, or Windows is held.
+    pub platform: bool,
+    /// Function/Fn is held.
+    pub function: bool,
+    /// Caps Lock is active.
+    pub caps_lock: bool,
+    /// Num Lock is active.
+    pub num_lock: bool,
+    /// The right Shift key is held, when the platform reports sides.
+    pub shift_right: bool,
+    /// The right Control key is held, when the platform reports sides.
+    pub control_right: bool,
+    /// The right Alt or Option key is held, when the platform reports sides.
+    pub alt_right: bool,
+    /// The right Command, Super, or Windows key is held, when the platform
+    /// reports sides.
+    pub platform_right: bool,
+}
+
+/// Platform-native physical key details attached to a key event.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct NativeKey {
+    /// Platform-native physical key code.
+    pub keycode: NativeKeycode,
+    /// Raw modifier state before binding normalization.
+    pub modifiers: NativeModifiers,
+    /// Layout character for the key with no modifiers, when it produces one.
+    pub unshifted_codepoint: Option<char>,
+}
+
 /// The key down event equivalent for the platform.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KeyDownEvent {
@@ -39,9 +82,9 @@ pub struct KeyDownEvent {
     /// In some cases, like AltGr on Windows, modifiers are significant for character input.
     pub prefer_character_input: bool,
 
-    /// Platform-native physical key code, when the event came from a
-    /// physical key. Synthesized and replayed events leave this `None`.
-    pub native_keycode: Option<NativeKeycode>,
+    /// Platform-native physical key details. Synthesized and replayed events
+    /// leave this `None`.
+    pub native_key: Option<NativeKey>,
 }
 
 impl Sealed for KeyDownEvent {}
@@ -58,9 +101,9 @@ pub struct KeyUpEvent {
     /// The keystroke that was released.
     pub keystroke: Keystroke,
 
-    /// Platform-native physical key code, when the event came from a
-    /// physical key. Synthesized and replayed events leave this `None`.
-    pub native_keycode: Option<NativeKeycode>,
+    /// Platform-native physical key details. Synthesized and replayed events
+    /// leave this `None`.
+    pub native_key: Option<NativeKey>,
 }
 
 impl Sealed for KeyUpEvent {}

@@ -32,7 +32,7 @@ pub(super) fn dispatch_keystroke(
         window.dispatch_event(
             PlatformInput::KeyUp(KeyUpEvent {
                 keystroke,
-                native_keycode: None,
+                native_key: None,
             }),
             cx,
         )

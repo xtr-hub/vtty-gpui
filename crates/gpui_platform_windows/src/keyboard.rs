@@ -11,17 +11,17 @@ use windows::Win32::UI::{
         VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_F2, VK_F3, VK_F4, VK_F5,
         VK_F6, VK_F7, VK_F8, VK_F9, VK_F10, VK_F11, VK_F12, VK_F13, VK_F14, VK_F15, VK_F16, VK_F17,
         VK_F18, VK_F19, VK_F20, VK_F21, VK_F22, VK_F23, VK_F24, VK_HOME, VK_INSERT, VK_LCONTROL,
-        VK_LEFT, VK_LMENU, VK_LWIN, VK_MENU, VK_NEXT, VK_OEM_1, VK_OEM_2, VK_OEM_3, VK_OEM_4,
-        VK_OEM_5, VK_OEM_6, VK_OEM_7, VK_OEM_8, VK_OEM_102, VK_OEM_COMMA, VK_OEM_MINUS,
-        VK_OEM_PERIOD, VK_OEM_PLUS, VK_PRIOR, VK_RCONTROL, VK_RETURN, VK_RIGHT, VK_RMENU, VK_RWIN,
-        VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
+        VK_LEFT, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_NEXT, VK_NUMLOCK, VK_OEM_1, VK_OEM_2,
+        VK_OEM_3, VK_OEM_4, VK_OEM_5, VK_OEM_6, VK_OEM_7, VK_OEM_8, VK_OEM_102, VK_OEM_COMMA,
+        VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_PLUS, VK_PRIOR, VK_RCONTROL, VK_RETURN, VK_RIGHT,
+        VK_RMENU, VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
     },
     WindowsAndMessaging::KL_NAMELENGTH,
 };
 
 use gpui::{
-    Capslock, KeybindingKeystroke, Keystroke, Modifiers, PlatformKeyboardLayout,
-    PlatformKeyboardMapper,
+    Capslock, KeybindingKeystroke, Keystroke, Modifiers, NativeKey, NativeModifiers,
+    PlatformKeyboardLayout, PlatformKeyboardMapper,
 };
 
 pub(crate) struct WindowsKeyboardLayout {
@@ -210,17 +210,56 @@ fn parse_immutable(vkey: VIRTUAL_KEY) -> Option<String> {
     )
 }
 
+fn native_keycode(lparam: LPARAM) -> u32 {
+    let scan_code = ((lparam.0 >> 16) & 0xff) as u32;
+    if (lparam.0 >> 24) & 1 != 0 {
+        scan_code | 0xe000
+    } else {
+        scan_code
+    }
+}
+
+fn unshifted_codepoint(vkey: VIRTUAL_KEY, scan_code: u16) -> Option<char> {
+    let keyboard_state = [0u8; 256];
+    let mut buffer = [0u16; 8];
+    let result = unsafe {
+        ToUnicode(
+            vkey.0 as u32,
+            scan_code as u32,
+            Some(&keyboard_state),
+            &mut buffer,
+            0x4,
+        )
+    };
+    if result <= 0 {
+        return None;
+    }
+    let chars = String::from_utf16(&buffer[..result as usize]).ok()?;
+    let mut chars = chars.chars();
+    match (chars.next(), chars.next()) {
+        (Some(ch), None) if !ch.is_control() => Some(ch),
+        _ => None,
+    }
+}
+
 pub(crate) fn parse_normal_key(
     vkey: VIRTUAL_KEY,
     lparam: LPARAM,
     mut modifiers: Modifiers,
-) -> Option<(Keystroke, bool)> {
-    let (key_char, prefer_character_input) = process_key(vkey, lparam.hiword());
+) -> Option<(Keystroke, bool, NativeKey)> {
+    let scan_code = lparam.hiword();
+    let (key_char, prefer_character_input) = process_key(vkey, scan_code);
 
     let key = parse_immutable(vkey).or_else(|| {
-        let scan_code = lparam.hiword() & 0xFF;
+        let scan_code = scan_code & 0xFF;
         get_keystroke_key(vkey, scan_code as u32, &mut modifiers)
     })?;
+
+    let native_key = NativeKey {
+        keycode: native_keycode(lparam),
+        modifiers: current_native_modifiers(),
+        unshifted_codepoint: unshifted_codepoint(vkey, scan_code),
+    };
 
     Some((
         Keystroke {
@@ -229,6 +268,7 @@ pub(crate) fn parse_normal_key(
             key_char,
         },
         prefer_character_input,
+        native_key,
     ))
 }
 
@@ -314,13 +354,35 @@ fn is_virtual_key_pressed(vkey: VIRTUAL_KEY) -> bool {
 }
 
 #[inline]
+fn is_native_virtual_key_pressed(vkey: VIRTUAL_KEY) -> bool {
+    unsafe { GetKeyState(vkey.0 as i32) < 0 }
+}
+
+#[inline]
 pub(crate) fn current_modifiers() -> Modifiers {
     Modifiers {
-        control: is_virtual_key_pressed(VK_CONTROL),
-        alt: is_virtual_key_pressed(VK_MENU),
-        shift: is_virtual_key_pressed(VK_SHIFT),
-        platform: is_virtual_key_pressed(VK_LWIN) || is_virtual_key_pressed(VK_RWIN),
+        control: is_native_virtual_key_pressed(VK_CONTROL),
+        alt: is_native_virtual_key_pressed(VK_MENU),
+        shift: is_native_virtual_key_pressed(VK_SHIFT),
+        platform: is_native_virtual_key_pressed(VK_LWIN) || is_native_virtual_key_pressed(VK_RWIN),
         function: false,
+    }
+}
+
+#[inline]
+pub(crate) fn current_native_modifiers() -> NativeModifiers {
+    NativeModifiers {
+        shift: is_native_virtual_key_pressed(VK_SHIFT),
+        control: is_native_virtual_key_pressed(VK_CONTROL),
+        alt: is_native_virtual_key_pressed(VK_MENU),
+        platform: is_native_virtual_key_pressed(VK_LWIN) || is_native_virtual_key_pressed(VK_RWIN),
+        function: false,
+        caps_lock: current_capslock().on,
+        num_lock: is_native_virtual_key_pressed(VK_NUMLOCK),
+        shift_right: is_native_virtual_key_pressed(VK_RSHIFT),
+        control_right: is_native_virtual_key_pressed(VK_RCONTROL),
+        alt_right: is_native_virtual_key_pressed(VK_RMENU),
+        platform_right: is_native_virtual_key_pressed(VK_RWIN),
     }
 }
 
